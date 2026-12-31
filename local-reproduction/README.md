@@ -1,10 +1,11 @@
 # Local rerun of the main computed results (31 December 2026)
 
 This folder holds the outputs of one rerun on a Windows computer, using the scripts in `code/`. It covers the article's main computed tables
-(forecast skill, event warning, pre-training, event rule), the event catalogue and Figures 2 to 5. It does not cover every check related to the
+(Tables VI to IX: forecast skill, event warning, pre-training, event rule), the event catalogue and Figures 2 to 5. It does not cover every check related to the
 article; see [What was not run or checked](#what-was-not-run-or-checked) and [What the records cannot prove](#what-the-records-cannot-prove).
 
-- **These are not the article's numbers.** The article in `paper/` reports the original cloud run, which is kept unchanged in `results/`.
+- **These are not the article's primary numbers.** Those come from the original cloud run, which is kept unchanged in `results/`. The article reports
+  this rerun separately, in Section IV-F, and compares the two runs in Table X.
 - **The two runs are not identical.** The event catalogue and the saved table rows for the four baselines (persistence, linear regression,
   Isolation Forest, wind-speed threshold) match at the saved precision. The trained-model rows differ, and the cause has not been established.
 - **This is a rerun of a retrospective study**, not an independent validation or a real-time (prospective) test.
@@ -99,10 +100,10 @@ wind-speed threshold, including their chance levels; and the temperature ranges,
 
 **Not the same in both runs:**
 
-- The article says every method stays within the range of its own random alarms. Locally the wind-only model is above its 95th percentile
+- In the article's primary results, no method exceeds the 95th percentile of its own shifted alarms. Locally the wind-only model is above it
   (7 of 30 events). This is not good evidence of warning skill: the threshold was chosen on the test period, several methods were compared, and the
   model's AUROC for warning windows is 0.48, where 0.5 is chance.
-- The article says the reference model has the best likelihood at 12 hours. Locally linear regression is slightly better.
+- In the article's Table VI, the reference model has the lowest negative log-likelihood at 12 hours. Locally linear regression is slightly better.
 
 **Possible cause, not tested:** small rounding differences between software and hardware can grow during training. Validation loss differed by at most
 0.002 in the five runs without pre-training and by up to 0.096 in the fifteen with it. Neither run was repeated on its own machine, so the normal
@@ -118,6 +119,8 @@ variation is unknown.
 - **Figure style is approximate**, because the original style helper is not in this repository. The images are not pixel-identical.
 
 ## Limits of the method, shared by both runs
+
+The article describes these steps in Section III-I.
 
 - **Some inputs use later measurements.** Buoy positions are interpolated between the fixes before and after each grid time, ice-interface positions
   use a centred nine-point median, and buoys and triangles were screened on the whole season. The wind is a reanalysis. The effect on the results

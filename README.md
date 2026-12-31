@@ -14,14 +14,14 @@ Supporting code and results for the research article
 | `code/evaluate.py` | Notebook sections 9 and 10 as a script: baselines, evaluation, result tables |
 | `code/make_figures.py` | Notebook section 11 as a script: Figures 2 to 5 |
 | `results/event_catalogue.csv` | The 59 network-scale deformation events (onset time, share of label triangles, split) |
-| `results/table_forecast_skill.csv` | Test NLL and correlation by horizon (Table V of the article) |
-| `results/table_event_warning.csv` | Event-wise warning, chance level, AUROC (Table VI) |
-| `results/table_pretraining_ablation.csv` | Pre-training ablation per seed (Table VII) |
-| `results/table_sensitivity_event_rule.csv` | Sensitivity to the event rule (Table VIII) |
+| `results/table_forecast_skill.csv` | Test NLL and correlation by horizon (Table VI of the article) |
+| `results/table_event_warning.csv` | Event-wise warning, chance level, AUROC (Table VII) |
+| `results/table_pretraining_ablation.csv` | Pre-training ablation per seed (Table VIII) |
+| `results/table_sensitivity_event_rule.csv` | Sensitivity to the event rule (Table IX) |
 | `results/summary_numbers.json` | Bootstrap intervals and other numbers quoted in the text |
 | `results/fig_*.png` | Figures 2 to 5 |
-| `local-reproduction/` | Outputs and [run record](local-reproduction/README.md) of a separate local rerun of the main computed tables and figures; not the source of the article's numbers |
-| `paper/` | LaTeX source of the article (IEEEtran) |
+| `local-reproduction/` | Outputs and [run record](local-reproduction/README.md) of a separate local rerun of the main computed tables and figures; not the source of the article's primary numbers. Table X of the article compares the two runs |
+| `paper/` | The article: LaTeX source (IEEEtran), PDF and [change log](paper/CHANGELOG_audit.md). Its primary numbers are the cloud run in `results/`. Section III-I lists the retrospective steps; Section IV-F and Table X describe the separate local rerun |
 
 ## Data (all open, not redistributed here)
 
