@@ -1,0 +1,257 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage{cite}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage[hidelinks]{hyperref}
+\usepackage{url}
+\input{numbers.tex}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\hyphenation{MOSAiC}
+
+\begin{document}
+
+\title{Self-Supervised Cross-Modal Temporal Convolutional Forecasting for Early Warning of Arctic Sea Ice Deformation Events from In-Ice Buoy Data}
+
+\author{\IEEEauthorblockN{Zeeshan Ali}
+\IEEEauthorblockA{Registration No. F2026MSAI005\\
+Department of Artificial Intelligence\\
+NASTP Institute of Information Technology (NIIT), Air University, Lahore, Pakistan}}
+
+\maketitle
+
+\begin{abstract}
+Leads and pressure ridges in Arctic sea ice can form within hours and endanger ships, ice camps and instruments. Wind drives most deformation, so a sensor frozen into the ice is useful only if it adds warning beyond wind and past ice motion. This article tests that for ice temperature on open data from the 2019--2020 MOSAiC expedition: \nBuoyKept{} drifting buoys give three-hourly strain rates on triangles, \nChains{} thermistor chains give six-hourly ice temperature profiles, and a reanalysis gives wind. Buoys are split into an input set and a label set, and \nEvents{} network-scale deformation events are derived by rule from the label set. A cross-modal temporal convolutional model with one encoder per stream and cross-attention fusion is pre-trained by masked reconstruction on event-free windows and then trained to forecast strain 3 to 24 hours ahead; its forecast risk is the warning score. Three versions differ only in inputs: wind only, wind and strain (reference), and wind, strain and ice temperature (full). They are compared with persistence, linear regression, Isolation Forest and random alarms on a held-out spring period with \nEvTest{} events, using event-wise scoring at an equal false-alarm budget. \absResult{} The contributions are a reproducible pipeline, an event catalogue, an evaluation protocol that reports its own chance level, and a measured null result for one drift season.
+\end{abstract}
+
+\begin{IEEEkeywords}
+sea ice deformation, early warning, self-supervised learning, temporal convolutional network, multimodal time series, MOSAiC
+\end{IEEEkeywords}
+
+\section{Introduction}
+Arctic sea ice is a cover of drifting floes. When neighbouring floes move at different speeds the ice deforms: it pulls apart and opens a lead, pushes together into a pressure ridge, or shears along a line. These features are long and narrow and are tracked as deformation lines in satellite products \cite{ringeisen2023,albedyll2024}. A lead that a ship is using can close when the wind turns, a crack can run through a research camp, and a ridge can crush the buoy that was measuring it. People who work on the ice need a warning hours before an event, yet a fixed limit on ice motion raises an alarm only when the ice has already started to fail, and satellite radar images arrive about once a day \cite{albedyll2024}.
+
+The most complete record of these processes comes from the Multidisciplinary drifting Observatory for the Study of Arctic Climate (MOSAiC). The research vessel \emph{Polarstern} drifted with the ice for a year, surrounded by a Distributed Network of autonomous instruments \cite{rabe2024}. The network produced quality-controlled Global Positioning System (GPS) drift tracks \cite{bliss2023}, temperature profiles from thermistor chains frozen through the ice, surface meteorology \cite{cox2023} and repeated measurements of ice and snow \cite{itkin2023}. All of these data are open.
+
+Deep learning is now common in sea ice research, mainly for forecasting ice concentration and motion on grids and for detecting leads in satellite images \cite{li2024,ran2026}. In parallel, machine learning research has produced many deep models for anomaly detection in multivariate time series \cite{darban2025} and self-supervised methods that learn from unlabelled sequences \cite{zhang2024}. These two lines of work have not been combined for sensors inside the ice. Three obstacles explain why. The sensors report at different rates, from ten minutes for GPS to six hours for a thermistor chain. Nobody has marked deformation events in the sensor records, so labels must be derived by rule. And the usual scoring of anomaly detectors has been shown to reward chance and says nothing about how early an alarm comes \cite{liu2024,sehili2024,sorbo2024}.
+
+There is also a physical trap. In a machine learning study of daily ice motion, wind velocity was the strongest predictor in the central Arctic \cite{hoffman2023}. A detector that reads in-ice sensors may therefore only reproduce the effect of wind. The useful question is whether measurements made in the ice add warning time beyond what wind and past ice motion already tell. Ice temperature is a natural candidate, because rapid cooling contracts the upper ice and produces thermal strain \cite{kaidel2025}.
+
+This article makes four contributions.
+\begin{itemize}
+\item A complete, reproducible pipeline from raw MOSAiC buoy tracks to three-hourly strain rates with error estimates, thermal and wind features, and a catalogue of \nEvents{} deformation events for October 2019 to May 2020.
+\item A small cross-modal model that fuses wind, strain and ice temperature at their own sampling rates through per-stream temporal convolutional encoders and cross-attention, pre-trained by masked reconstruction.
+\item A controlled comparison in which the only difference between the reference and the full model is the ice temperature stream, so that any gain can be attributed to it.
+\item An event-wise evaluation that separates warning from detection, compares models at an equal false-alarm budget, and reports the success rate of random alarms next to every result.
+\end{itemize}
+The study is deliberately a first, reduced test on one drift season. Its limits are stated in Section~\ref{sec:conclusion}.
+
+\section{Literature Review}
+\subsection{Observation and Drivers of Sea Ice Deformation}
+Buoy arrays and satellite radar agree that deformation is episodic and concentrated in narrow zones. Ringeisen \emph{et al.} \cite{ringeisen2023} analysed deformation lines detected in satellite data and related their intersection angles to the mechanical properties of the ice. Von Albedyll \emph{et al.} \cite{albedyll2024} derived lead fractions from divergence computed at 700~m resolution from daily Sentinel-1 images along the MOSAiC drift. These products show where a lead or ridge formed, but because the images are about a day apart, the onset is known only to within about a day. Uusinoka \emph{et al.} \cite{uusinoka2025} used deep optical flow to map fine-scale deformation in noisy observations, which improves the spatial detail but still describes deformation after it has happened. Buoys resolve time much better. Bliss \emph{et al.} \cite{bliss2023} published the drift tracks of the MOSAiC Distributed Network, which Rabe \emph{et al.} \cite{rabe2024} describe as a nested array within about 40~km of the ship, and Watkins \emph{et al.} \cite{watkins2023} used drifting buoys in the East Greenland marginal ice zone to show abrupt changes of dynamical regime. None of these studies tried to predict the onset of deformation.
+
+The role of temperature is less settled than the role of wind. Kaidel \emph{et al.} \cite{kaidel2025} measured the thermal strain of sea ice in the field and observed net strain only in cooling first-year ice below about $-11\,^{\circ}$C. Thermal effects are therefore real but conditional, and whether the thermal state of drifting pack ice helps to predict deformation has not been tested.
+
+\subsection{Machine Learning for Sea Ice}
+Deep learning in sea ice research has concentrated on gridded satellite products and model output \cite{li2024,ran2026}. Palerme \emph{et al.} \cite{palerme2024} used supervised learning to improve operational ice concentration forecasts at ranges of one to ten days. Hoffman \emph{et al.} \cite{hoffman2023} compared a convolutional network, linear regression and persistence for one-day forecasts of ice velocity and reported correlations of 0.81, 0.78 and 0.69 with observations, with wind velocity as the most important input in the central Arctic. Koo and Rahnemoonfar \cite{koo2024} predicted ice concentration and velocity jointly with a network that shares information between the two tasks. Finn \emph{et al.} \cite{finn2023} trained a network to correct the unresolved scales of a sea ice dynamics model, Durand \emph{et al.} \cite{durand2024} built a data-driven surrogate of a high-resolution ice thickness model, and Gregory \emph{et al.} \cite{gregory2024} used machine learning to correct ice biases inside a global simulation.
+
+A second group detected deformation features after they had formed. Chen \emph{et al.} \cite{chens2024} detected winter leads across the Arctic in Sentinel-1 images, Chen \emph{et al.} \cite{chenj2024} detected linear kinematic features with a LadderNet, and Kortum \emph{et al.} \cite{kortum2024} retrieved ice properties from radar with a network trained on MOSAiC airborne data. All of these worked on images or gridded fields. None predicted the onset of an event from sensors in the ice or reported how much warning it gave.
+
+\subsection{Time-Series Anomaly Detection and Its Evaluation}
+Deep detectors for multivariate time series are numerous \cite{darban2025}. Recent examples use contrastive dual attention \cite{yang2023}, calibrated one-class objectives \cite{xuh2024}, attention across variables \cite{kang2024} and graph attention over sensor modalities \cite{ding2023}. Several independent evaluations have questioned the reported progress. Liu and Paparrizos \cite{liu2024} curated 1{,}070 time series, tested 40 algorithms and concluded that simpler architectures and statistical methods often performed better, and that the volume under the precision--recall surface is the most reliable measure. Sehili and Zhang \cite{sehili2024} criticised the evaluation methodology of recent detectors, S{\o}rb{\o} and Ruocco \cite{sorbo2024} organised the many available metrics and showed how the choice of metric changes rankings, and Si \emph{et al.} \cite{si2024} proposed an industrial benchmark for the same reason. Two points follow for this work. Simple baselines must be included, and none of the standard metrics measures how early an alarm arrives before a physical event.
+
+\subsection{Sequence Models and Self-Supervised Pre-Training}
+Transformers dominate recent forecasting work. PatchTST cuts each series into patches before self-attention \cite{nie2023} and TimesNet reshapes a series by its periods \cite{wu2023}. Zeng \emph{et al.} \cite{zeng2023} showed, however, that simple linear models can outperform Transformers in long-term forecasting, which suggests that a larger model is not always the better forecaster, especially on small data. Cross-attention is the standard way of fusing modalities in Transformer models \cite{xu2023}. Self-supervised learning trains a model on a task made from the data itself and so reduces the dependence on labels \cite{zhang2024}. SimMTM rebuilds masked series from several masked neighbours \cite{dong2023}, and PrimeNet designs its pre-training for irregular and asynchronous series \cite{chowdhury2023}. These methods were developed on benchmark and clinical data with thousands of sequences. The evidence on small geophysical records with a few dozen events is thin.
+
+\subsection{Comparison and Research Gap}
+Table~\ref{tab:lit} compares the most relevant studies. Four gaps follow. (i)~No learned model joins in-ice thermal and mechanical records at their own sampling rates. (ii)~The added value of ice temperature for predicting deformation, once wind and past motion are known, has not been tested. (iii)~Existing sea ice products do not give event onsets at the scale of hours that a warning claim can be tested against. (iv)~Current anomaly detection metrics measure detection, not earliness, and are rarely reported next to a chance level. This work addresses all four on real data, in reduced form.
+
+\begin{table*}[t]
+\caption{Comparison of closely related studies}
+\label{tab:lit}
+\centering
+\footnotesize
+\begin{tabular}{L{2.5cm}cL{3.0cm}L{3.0cm}L{3.6cm}L{3.5cm}}
+\toprule
+Author & Year & Method & Data & Results & Limitation \\
+\midrule
+von Albedyll \emph{et al.} \cite{albedyll2024} & 2024 & Divergence from sequential SAR images & Daily Sentinel-1, MOSAiC drift & Two lead-fraction products at 700 m that capture new leads & Daily images; onset known to about one day; no prediction \\
+Ringeisen \emph{et al.} \cite{ringeisen2023} & 2023 & Detection and statistics of deformation lines & Satellite deformation fields, incl. MOSAiC & Intersection angles linked to mechanical properties & Describes deformation after it happens \\
+Kaidel \emph{et al.} \cite{kaidel2025} & 2025 & Field measurement of thermal strain & Laser theodolite and radar interferometry & Net thermal strain only in cooling first-year ice & No link to deformation events or prediction \\
+Hoffman \emph{et al.} \cite{hoffman2023} & 2023 & CNN, linear regression, persistence & Gridded ice motion, reanalysis wind & Correlation 0.81, 0.78, 0.69; wind is the main predictor & Gridded motion, not events; no in-ice inputs \\
+Koo and Rahnemoonfar \cite{koo2024} & 2024 & Multi-task CNN with information sharing & Gridded concentration and velocity & Outperforms other networks on both variables & Daily gridded fields; no events or warning time \\
+Palerme \emph{et al.} \cite{palerme2024} & 2024 & Supervised post-processing network & Operational forecasts, satellite concentration & Better concentration forecasts for 1 to 10 days & Concentration only; no deformation \\
+Chen \emph{et al.} \cite{chens2024} & 2024 & Deep segmentation network & Sentinel-1 SAR, Arctic winter & Leads mapped across the Arctic & Detects existing leads; no forecast \\
+Liu and Paparrizos \cite{liu2024} & 2024 & Benchmark of 40 detectors & 1{,}070 curated time series & VUS-PR most reliable; simple methods often better & No geophysical precursors; no warning time \\
+Yang \emph{et al.} \cite{yang2023} & 2023 & Contrastive dual-attention detector & Public anomaly benchmarks & Strong benchmark scores without reconstruction & Fault benchmarks; earliness not measured \\
+Chowdhury \emph{et al.} \cite{chowdhury2023} & 2023 & Pre-training for irregular series & Irregular benchmark series & Outperforms earlier methods on asynchronous series & Thousands of sequences; not tested on small geophysical records \\
+\midrule
+This work & 2026 & Cross-modal TCN with masked pre-training & MOSAiC buoys, thermistor chains, reanalysis wind & Event-wise warning at equal false-alarm budget with chance level & One season; reduced design (Section~\ref{sec:conclusion}) \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\section{Proposed Methodology}
+\label{sec:method}
+Fig.~\ref{fig:framework} shows the framework. The study is experimental and retrospective: no new data are collected, and every model sees only information that was available before the time it forecasts, apart from the caveat on reanalysis wind discussed in Section~\ref{sec:conclusion}.
+
+\begin{figure*}[t]
+\centering
+\resizebox{0.86\textwidth}{!}{%
+\begin{tikzpicture}[font=\sffamily\footnotesize,
+box/.style={draw,rounded corners=2pt,align=center,minimum height=10mm,text width=27mm,inner sep=2pt},
+arr/.style={-{Latex[length=2mm]},thick}]
+\node[box,fill=blue!10] (wind) {Wind (reanalysis)\\24 tokens, 3 h};
+\node[box,fill=orange!20,below=3mm of wind] (strain) {Buoy strain, input set\\24 tokens, 3 h};
+\node[box,fill=green!15,below=3mm of strain] (temp) {Ice temperature\\12 tokens, 6 h};
+\node[box,fill=blue!10,right=6mm of wind,text width=17mm] (e1) {TCN encoder};
+\node[box,fill=orange!20,right=6mm of strain,text width=17mm] (e2) {TCN encoder};
+\node[box,fill=green!15,right=6mm of temp,text width=17mm] (e3) {TCN encoder};
+\node[box,fill=gray!12,right=7mm of e2,text width=22mm,minimum height=16mm] (att) {Cross-attention\\one learned query};
+\node[box,dashed,right=7mm of att,yshift=9mm,text width=26mm] (rec) {Reconstruction head\\(pre-training)};
+\node[box,fill=gray!12,right=7mm of att,yshift=-9mm,text width=26mm] (fc) {Forecast head\\$\mu,\sigma$ at 3, 6, 12, 24 h};
+\node[box,fill=red!12,right=6mm of fc,text width=22mm] (r) {Risk score $r$\\network mean};
+\node[box,fill=orange!8,below=3mm of temp,text width=27mm] (lab) {Buoy strain, label set\\event catalogue};
+\node[box,fill=red!12,text width=34mm] (ev) at (r |- lab) {Event-wise scoring\\against label-set onsets};
+\draw[arr] (wind)--(e1); \draw[arr] (strain)--(e2); \draw[arr] (temp)--(e3);
+\draw[arr] (e1.east)--(att.north west); \draw[arr] (e2)--(att); \draw[arr] (e3.east)--(att.south west);
+\draw[arr] (att.east)--(rec.west); \draw[arr] (att.east)--(fc.west); \draw[arr] (fc)--(r); \draw[arr] (r)--(ev);
+\draw[arr] (lab.east) -- (ev.west);
+\end{tikzpicture}}
+\caption{Proposed framework. Blue: in all three models. Orange: added in the reference model. Green: added in the full model. Labels come from a disjoint set of buoys.}
+\label{fig:framework}
+\end{figure*}
+
+\subsection{Research Questions}
+The study answers three questions. The warning window, the comparison at an equal false-alarm budget and the outcome definitions were set in the approved research synopsis, before any real data were analysed. \textbf{RQ1:} How many independent deformation events can be derived from the buoy network, and how precisely can they be dated? \textbf{RQ2:} Does ice temperature, fused with strain and wind, give earlier warning than a reference model with wind and strain only? The null hypothesis is that the fraction of events warned at an equal false-alarm budget does not change; the alternative is a gain whose 95\% interval excludes zero. \textbf{RQ3:} Does masked pre-training improve the forecast likelihood on the test period? Three outcomes were defined there for RQ2: \emph{strong} if the interval of the gain excludes zero in favour of the full model, \emph{partial} if it includes zero but the forecast likelihood improves with an interval that excludes zero, and \emph{null} otherwise.
+
+\subsection{Data and Sources}
+Table~\ref{tab:data} lists the data. All are open. The buoy tracks hold time, latitude and longitude \cite{bliss2023}. The archive package retrieved for this study held \nTracks{} track files; \nBuoyGrid{} of them had enough fixes between 1~October 2019 and 31~May 2020 to be used. The thermal data come from thermistor-chain buoys of the Snow and Ice Mass Balance Array type deployed in the same network \cite{rabe2024}. A chain carries 241 sensors at 2~cm spacing and reports a profile every six hours. The positions of the snow--ice and ice--ocean interfaces on each chain are taken from a published derived product. Wind speed and direction, sea-level pressure and air temperature come from the hourly ERA5 reanalysis, extracted at the centre of the buoy network for each five-day segment of the drift. The on-ice meteorological record \cite{cox2023} was not used in this reduced study.
+
+\begin{table}[t]
+\caption{Data used in this study}
+\label{tab:data}
+\centering
+\footnotesize
+\begin{tabular}{L{2.2cm}L{3.0cm}L{2.3cm}}
+\toprule
+Source & Content and sampling & Role \\
+\midrule
+GPS buoy tracks \cite{bliss2023} & \nTracks{} tracks; position every 10 min to 4 h & Strain input; event labels \\
+Thermistor chains (PANGAEA) & \nChains{} chains; 241 sensors at 2 cm; 6 h & Thermal input \\
+Interface positions (PANGAEA) & Snow--ice and ice--ocean interface per profile & Ice-relative depths \\
+ERA5 reanalysis & Wind, pressure, air temperature; 1 h & Forcing for all models \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Strain Rates with Error Estimates}
+Duplicate records are removed, and a position is discarded as a spike if the buoy could reach and leave it only at more than 1.5~m/s. Positions are projected to a polar equal-area plane and placed on a three-hour grid by linear interpolation between fixes; a grid point is kept only if a real fix lies within 1.5~hours of it. A first inspection showed that the relative position noise differs strongly between buoy types. For each buoy the median three-hourly change of its displacement relative to the network median was computed, and \nBuoyDrop{} buoys above 75~m or without a usable estimate (for example ocean profilers) were excluded, leaving \nBuoyKept{}.
+
+The buoys are split once, at random with a recorded seed, into an input set (\nBuoyIn{} buoys) and a label set (\nBuoyLab{} buoys). Triangles are formed within each set from buoys with sides between 3.5 and 30~km and a smallest angle of at least $25^{\circ}$ for at least 30~days. For each triangle the velocity gradients follow from line integrals around its perimeter, and the divergence, shear and total deformation rates are
+\begin{align}
+\dot\varepsilon_{div} &= \frac{\partial u}{\partial x}+\frac{\partial v}{\partial y},\\
+\dot\varepsilon_{shr} &= \sqrt{\Big(\frac{\partial u}{\partial x}-\frac{\partial v}{\partial y}\Big)^{2}+\Big(\frac{\partial u}{\partial y}+\frac{\partial v}{\partial x}\Big)^{2}},\\
+\dot\varepsilon_{tot} &= \sqrt{\dot\varepsilon_{div}^{2}+\dot\varepsilon_{shr}^{2}},
+\end{align}
+where $u$ and $v$ are the ice velocity components. Each value carries the standard error
+\begin{equation}
+\sigma_{\varepsilon}\approx\frac{2\sqrt{2}\,\sigma_{x}}{a\,\Delta t},
+\label{eq:err}
+\end{equation}
+where $a$ is the side of the equivalent equilateral triangle, $\sigma_x=2$~m is the assumed relative position error and $\Delta t=3$~h. The routine reproduced analytical cases of pure divergence and pure shear exactly.
+
+\subsection{Event Catalogue}
+On each label triangle, an onset is the first time step at which $\dot\varepsilon_{tot}$ exceeds both the event level $c$, the 97th percentile of all label-set values in the training months, and three times its own error, after at least 24~hours below the event level. Neighbouring triangles share buoys and are not independent, so the event is defined at the scale of the network: a network event starts at a time step in which more than 5\% of the valid label triangles have an onset, and starts closer than 24~hours are merged. With a three-hour step the onset is known to about $\pm3$~hours. Because labels come only from label-set buoys and model inputs only from input-set buoys, no model predicts a label made from its own strain. The published satellite deformation lines were not used for confirmation in this reduced study.
+
+\subsection{Features and Tokens}
+Each model input is a 72-hour history for one input triangle. The strain stream has 24 three-hourly tokens with divergence, shear, the logarithm of total deformation, its error and a validity flag. The wind stream has 24 three-hourly tokens with the two wind components, wind speed, change of wind direction, pressure tendency and air temperature. The thermal stream has 12 six-hourly tokens from the chain nearest to the triangle (within 40~km): the ice temperature at four fixed fractions of the ice thickness, the vertical gradient in the upper ice, the change over 24~hours, the distance to the chain and a validity flag. The air temperature measured by the chain is left out, so that the thermal stream holds only what a model driven by the atmosphere cannot see. The thermal stream is never interpolated: each token carries the last real profile and its age in hours. All features are standardised with statistics from the training months only. The data are split by time with a 24-hour gap: training before 1~February 2020, validation in February, and test from 2~March to 15~May 2020.
+
+\subsection{Model}
+Each stream has its own encoder: a linear projection to width 48, a sinusoidal embedding of token age, and three residual dilated causal convolution layers with kernel size 3 and dilations 1, 2 and 4, which is the temporal convolutional network (TCN) design. A learned stream embedding is added, and a single learned query attends over all encoded tokens of all streams through four-head cross-attention \cite{xu2023} to give one fused vector. A forecast head maps it to the mean $\mu_h$ and variance $\sigma_h^2$ of $d=\ln\dot\varepsilon_{tot}$ at horizons $h$ of 3, 6, 12 and 24~hours. The full model has \nParFull{} parameters and the reference model \nParRef{}. A small model is chosen on purpose, given the evidence that larger models do not help on small data \cite{zeng2023,liu2024}.
+
+Training has two steps. In self-supervised pre-training \cite{zhang2024,dong2023}, 40\% of the tokens of every stream are replaced by a learned mask token, and a reconstruction head rebuilds them from the encoder output and the fused vector under a mean-squared-error loss. Only quiet training windows are used, meaning windows more than 24~hours from any event onset, so that possible precursors are not learned as normal behaviour. In the second step the model is trained to forecast with the Gaussian negative log-likelihood
+\begin{equation}
+L=\tfrac{1}{2}\Big[\ln\sigma_h^{2}+\frac{(d_{t+h}-\mu_h)^{2}}{\sigma_h^{2}}\Big],
+\label{eq:nll}
+\end{equation}
+averaged over horizons and windows. The future strain is the target, so no event labels are needed. The warning score of a triangle is its forecast risk
+\begin{equation}
+r_t=\max_{h\in\{6,12,24\,\mathrm{h}\}}\Big[1-\Phi\Big(\frac{\ln c-\mu_{t,h}}{\sigma_{t,h}}\Big)\Big],
+\label{eq:risk}
+\end{equation}
+where $\Phi$ is the standard normal distribution function and $c$ the event level of the input set. The network score is the mean of $r_t$ over all valid input triangles.
+
+\subsection{Experimental Setup}
+The models are implemented in PyTorch and trained on a two-core CPU; one run takes two to five minutes. The optimiser is AdamW with weight decay 0.01 and batch size 256. Pre-training runs for 8~epochs at learning rate 0.002 and forecasting for up to 25~epochs at 0.001, with early stopping after five epochs without improvement on the validation month. Dropout is 0.2. The three main configurations are trained with five random seeds each, and scores are averaged over seeds; the ablation runs without pre-training use fewer seeds (Table~\ref{tab:abl}). Table~\ref{tab:setup} summarises the settings and Table~\ref{tab:alg} the complete procedure.
+
+Three versions of the model differ only in their inputs: the wind-only model sees the wind stream, the reference model adds past strain, and the full model adds ice temperature. Five further methods are compared. \emph{Persistence} uses the current network-mean deformation as the score, which is also the fixed-threshold alarm in use today. \emph{Linear regression} (ridge) forecasts the same targets from the last 24~hours of strain and wind and is scored by Eq.~\eqref{eq:risk}; persistence and linear regression are the two reference methods of \cite{hoffman2023}. \emph{Isolation Forest} is the classical detector recommended as a baseline by recent benchmarks \cite{liu2024}. A \emph{wind-speed threshold} is a physics proxy. \emph{Random alarms} are produced by shifting a model's own alarm series in time, which keeps the number and clustering of alarms.
+
+\begin{table}[t]
+\caption{Experimental settings}
+\label{tab:setup}
+\centering
+\footnotesize
+\begin{tabular}{L{3.3cm}L{4.3cm}}
+\toprule
+Setting & Value \\
+\midrule
+History; forecast horizons & 72 h; 3, 6, 12, 24 h \\
+Encoder & TCN, 3 layers, width 48, kernel 3 \\
+Fusion & 1 learned query, 4 attention heads \\
+Parameters (full / reference) & \nParFull{} / \nParRef{} \\
+Mask ratio; pre-training & 40\%; 8 epochs, quiet windows \\
+Optimiser & AdamW, weight decay 0.01, batch 256 \\
+Seeds & 5 per configuration \\
+Input triangles used & 200 (random sample of \nTriIn{}) \\
+Training windows (quiet) & \nWinTrain{} (\nWinQuiet{}) \\
+Split & Train to 31 Jan; val Feb; test 2 Mar to 15 May \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\caption{Procedure of the study}
+\label{tab:alg}
+\centering
+\footnotesize
+\begin{tabular}{rL{7.3cm}}
+\toprule
+\multicolumn{2}{l}{\textbf{Input:} buoy tracks, thermistor profiles, reanalysis wind} \\
+\multicolumn{2}{l}{\textbf{Output:} event catalogue, warning score, event-wise results} \\
+\midrule
+1 & Clean tracks; grid positions every 3 h; screen noisy buoys \\
+2 & Split buoys at random into input set and label set \\
+3 & Form triangles; compute strain rates and errors, Eqs. (1)--(4) \\
+4 & Derive onsets on label triangles; merge into network events \\
+5 & Build 72-h token windows for wind, strain and ice temperature \\
+6 & Pre-train by masked reconstruction on quiet training windows \\
+7 & Train the forecast head with Eq.~\eqref{eq:nll}; stop early on validation \\
+8 & Compute risk $r$ by Eq.~\eqref{eq:risk}; average over triangles and seeds \\
+9 & Sweep the alarm threshold; score events as warned or detected \\
+10 & Repeat step 9 for time-shifted alarms to get the chance level \\
+11 & Bootstrap over events for the full-minus-reference difference \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Evaluation Criteria}
+An alarm starts when the network score rises above a threshold. Evaluation is event-wise. An event is \emph{warned} if an alarm starts between 24 and 6~hours before its onset, and \emph{detected, not warned} if the first alarm starts in the last time step before the onset or at the onset. Alarm starts in the 24~hours after an onset are ignored, and all other starts are false alarms, reported per month. The upper bound of 24~hours follows from preliminary synthetic tests in which a wider window let a signal-free score appear to warn of many events.
+
+Models are compared at an equal false-alarm budget: for each method the threshold is swept, and the largest fraction of events warned with at most $B$ false alarms per month is reported for $B=4$ and $B=8$. The area under this curve up to 10 false alarms per month (AUC$_{10}$) summarises it without choosing a budget. The confirmatory comparison is the difference in fraction warned between the full and the reference model at $B=8$, with a 95\% interval from a paired bootstrap over events. Because the validation month contains only two events and 224 time steps, a threshold fitted there by extreme value theory would not be reliable, and the budget-matched comparison is used instead. Forecast quality is measured by the test negative log-likelihood of Eq.~\eqref{eq:nll} and the correlation between forecast mean and observed $d$, with a bootstrap over seven-day blocks for differences. The chance level is obtained from 2{,}000 circular time shifts of each method's alarm starts. As a threshold-free check, the area under the receiver operating characteristic curve (AUROC) is computed for the task of telling, from the score alone, whether a time step lies inside a warning window; 0.5 is chance.
+
+\input{results.tex}
+
+\section*{Data and Code Availability}
+Buoy tracks: NSF Arctic Data Center, \href{https://doi.org/10.18739/A2KP7TS83}{doi:10.18739/A2KP7TS83}. Thermistor chains: PANGAEA, one record per buoy, for example \href{https://doi.org/10.1594/PANGAEA.938128}{doi:10.1594/PANGAEA.938128}; interface positions, for example \href{https://doi.org/10.1594/PANGAEA.973370}{doi:10.1594/PANGAEA.973370}. ERA5: Copernicus Climate Change Service, \href{https://doi.org/10.24381/cds.adbb2d47}{doi:10.24381/cds.adbb2d47}, accessed through the Open-Meteo archive interface. Code, the event catalogue and all result tables: \codeLink.
+
+\input{refs.tex}
+
+\end{document}

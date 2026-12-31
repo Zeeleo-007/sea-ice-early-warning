@@ -1,0 +1,153 @@
+\section{Results}
+\label{sec:results}
+
+\subsection{Dataset and Event Catalogue}
+Of the \nTracks{} buoy tracks, \nBuoyGrid{} could be placed on the three-hourly grid and \nBuoyKept{} passed the noise screen. They formed \nTriIn{} valid input triangles and \nTriLab{} label triangles with a median side of about 16~km. The median total deformation rate was 0.022 per day and the median standard error from Eq.~\eqref{eq:err} was 0.003 per day, so most values lie well above their formal error. The event level was $c=0.196$ per day for the label set and 0.233 per day for the input set. Every valid input triangle had a thermistor chain within 40~km at every step, at a median distance of 4.5~km.
+
+The rule of Section~\ref{sec:method} gave \nEvents{} network events between October 2019 and May 2020: 24 in the training months, 2 in the validation month, \nEvTest{} in the test period and 3 after it. Fig.~\ref{fig:overview} shows that they are not spread evenly. Events are frequent in October, rare in mid-winter and very frequent from March, when the network drifted south: 13 in March, 11 in April and 9 in May. The test period therefore has an event every 2.5~days on average, and the 6-to-24-hour warning windows cover 35\% of its 600 time steps. The median deformation rate of the input triangles rose from 0.020 per day in the training months to 0.031 per day in the test period. This seasonal shift matters for everything that follows.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.92\textwidth]{fig_overview.png}
+\caption{The study season. (a) Total deformation rate of the label-set triangles with the event level and the \nEvents{} event onsets. (b) Reanalysis wind speed at the network centre. (c) Mean upper-ice temperature of the \nChains{} thermistor chains. Shading marks the training, validation and test periods. Events are far more frequent in the test period than in mid-winter.}
+\label{fig:overview}
+\end{figure*}
+
+\subsection{Forecast Skill}
+Table~\ref{tab:skill} and Fig.~\ref{fig:skill} give the forecast quality on the test period. Three results stand out. First, wind alone carries almost no skill for triangle-scale deformation: the wind-only model reaches a correlation of only 0.08 at 3~hours and 0.04 at 24~hours. Second, past strain carries most of the skill. The reference model reaches 0.60 at 3~hours and 0.35 at 24~hours. At 3 and 6~hours it is no better than persistence and linear regression (0.69 and 0.54), but at 12 and 24~hours it has the best likelihood of all methods and a correlation equal to or above theirs, which is where a learned model should help. Third, the full model is not better than the reference model at any horizon. Its mean negative log-likelihood is higher by 0.073, with a 95\% block-bootstrap interval of 0.035 to 0.110, so in the pre-trained setting ice temperature made the forecasts slightly worse.
+
+\begin{table}[t]
+\caption{Forecast skill on the test period (2 March to 15 May 2020). NLL: Gaussian negative log-likelihood of log deformation, lower is better. $r$: correlation of forecast mean with the observation. TCN rows are means over five seeds.}
+\label{tab:skill}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{L{2.35cm}cccccccc}
+\toprule
+ & \multicolumn{4}{c}{NLL} & \multicolumn{4}{c}{$r$} \\
+\cmidrule(lr){2-5}\cmidrule(lr){6-9}
+Method & 3 h & 6 h & 12 h & 24 h & 3 h & 6 h & 12 h & 24 h \\
+\midrule
+Persistence & 1.53 & 1.72 & 1.86 & 1.95 & 0.69 & 0.54 & 0.41 & 0.31 \\
+Linear regression & \textbf{1.45} & \textbf{1.62} & 1.75 & 1.80 & \textbf{0.69} & \textbf{0.54} & 0.39 & 0.30 \\
+Wind-only TCN & 2.19 & 2.19 & 2.22 & 2.12 & 0.08 & 0.07 & 0.06 & 0.04 \\
+Reference TCN & 1.55 & 1.67 & \textbf{1.74} & \textbf{1.79} & 0.60 & 0.50 & \textbf{0.41} & \textbf{0.35} \\
+Full TCN & 1.65 & 1.76 & 1.80 & 1.84 & 0.55 & 0.46 & 0.38 & 0.31 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.88\columnwidth]{fig_skill.png}
+\caption{Past strain, not wind or ice temperature, carries the forecast skill. Correlation between forecast and observed log deformation on the test period; error bars show one standard deviation over five seeds.}
+\label{fig:skill}
+\end{figure}
+
+\subsection{Early Warning Against the Chance Level}
+Table~\ref{tab:warn} and Fig.~\ref{fig:warned} give the event-wise results. Read without the chance level, they would look encouraging: the fixed strain threshold (persistence) warns 67\% of the \nEvTest{} test events at 7.7 false alarms per month, and the reference model 27\% at 2.4. The random-alarm control removes this impression. When the same alarm starts are shifted in time, they warn 62\% of events on average for persistence (95th percentile 73\%) and 23\% for the reference model (95th percentile 33\%). Every method lies inside the range of its own random alarms. The reason is the density of events in the test period: with warning windows covering 35\% of the time, an alarm placed anywhere has a good chance of falling into one.
+
+The confirmatory comparison gives the same answer for ice temperature. At a budget of eight false alarms per month the full model warned 23\% of events and the reference model 27\%. The difference is $-0.03$ with a 95\% bootstrap interval over events of $-0.20$ to $0.10$; for AUC$_{10}$ it is $-0.04$ ($-0.15$ to $0.08$). Both intervals include zero. By the outcome definitions set in advance, this is a null result: ice temperature added no measurable warning beyond wind and past strain.
+
+A second, threshold-free check supports this. For every test time step, the score was used to predict whether the step lies inside a warning window. The area under the receiver operating characteristic curve is 0.51 for the full model (95\% block-bootstrap interval 0.45 to 0.60) and 0.46 for the reference model (0.40 to 0.54), that is, chance. For persistence it is 0.38 (0.30 to 0.47), below chance, which follows from the event definition: an onset needs 24 quiet hours before it, so high current strain makes an onset in the next day less likely. For detection at the onset itself the picture differs. Persistence reaches 0.65 (0.58 to 0.74), whereas the learned models stay near 0.5 (reference 0.55, full 0.52). Fig.~\ref{fig:scores} shows why: the forecast-risk scores vary slowly and follow the general level of activity, while onsets arrive as sharp rises that only the current strain registers.
+
+\begin{table}[t]
+\caption{Event-wise early warning on the \nEvTest{} test events at a budget of at most eight false alarms per month. Chance: same alarm starts shifted in time (mean; 95th percentile). AUROC: time step inside a 6-to-24-hour warning window.}
+\label{tab:warn}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{L{2.1cm}cccccc}
+\toprule
+Method & AUC$_{10}$ & Warned & Chance & FA/mo. & Lead (h) & AUROC \\
+\midrule
+Persistence (strain threshold) & 0.41 & 0.67 & 0.62; 0.73 & 7.7 & 16.5 & 0.38 \\
+Linear regression & 0.31 & 0.37 & 0.36; 0.47 & 3.2 & 18.0 & 0.40 \\
+Isolation Forest & 0.25 & 0.27 & 0.19; 0.30 & 0.8 & 15.0 & 0.45 \\
+Wind-speed threshold & 0.17 & 0.17 & 0.18; 0.27 & 1.6 & 24.0 & 0.49 \\
+Wind-only TCN & 0.17 & 0.17 & 0.09; 0.17 & 0.0 & 15.0 & 0.47 \\
+Reference TCN & 0.23 & 0.27 & 0.23; 0.33 & 2.4 & 15.0 & 0.46 \\
+Full TCN & 0.21 & 0.23 & 0.22; 0.33 & 2.4 & 21.0 & 0.51 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.88\columnwidth]{fig_warned.png}
+\caption{No method warns of more events than its own alarms shifted randomly in time. Fraction of the \nEvTest{} test events warned 6 to 24 hours ahead at a budget of eight false alarms per month.}
+\label{fig:warned}
+\end{figure}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.92\textwidth]{fig_scores.png}
+\caption{The learned risk scores follow the general level of activity and do not rise ahead of individual onsets. (a) Network forecast-risk score of the reference and full models. (b) Network-mean log deformation of the input set, which is the persistence score. Vertical lines are event onsets from the label set and bands are the warning windows.}
+\label{fig:scores}
+\end{figure*}
+
+\subsection{Effect of Pre-Training}
+Table~\ref{tab:abl} gives the ablation. Masked pre-training did not help. For the full model it raised the test negative log-likelihood on each of three paired seeds (by 0.03, 0.08 and 0.08). For the reference model the two paired seeds disagree in sign ($+0.04$ and $-0.04$). Without pre-training the full and the reference model are indistinguishable (1.683 and 1.682). The small loss of the pre-trained full model in Table~\ref{tab:skill} therefore comes from the combination of the thermal stream with pre-training and not from the thermal stream alone. In neither setting did ice temperature give a gain.
+
+\begin{table}[t]
+\caption{Pre-training ablation: mean test NLL over horizons (standard deviation over seeds) and correlation}
+\label{tab:abl}
+\centering
+\footnotesize
+\begin{tabular}{L{3.2cm}cccc}
+\toprule
+Model & Seeds & NLL & $r$, 3 h & $r$, 24 h \\
+\midrule
+Reference, pre-trained & 5 & 1.687 (0.071) & 0.60 & 0.35 \\
+Reference, no pre-training & 2 & 1.682 (0.001) & 0.58 & 0.36 \\
+Full, pre-trained & 5 & 1.763 (0.051) & 0.55 & 0.31 \\
+Full, no pre-training & 3 & 1.683 (0.028) & 0.59 & 0.36 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Sensitivity to the Event Rule}
+The 5\% rule that turns triangle onsets into network events was chosen from the event counts before any model was evaluated. To see whether the null result depends on it, the event-wise analysis was repeated with 2\% and 10\% (Table~\ref{tab:sens}). This check is exploratory. The picture does not change: with either rule the learned models stay inside the range of their random alarms, and the interval of the full-minus-reference difference includes zero. With the strict 10\% rule, which keeps 23 larger events, persistence falls below its own chance level (0.43 against 0.54), which again reflects the quiet period that an onset requires.
+
+\begin{table}[t]
+\caption{Sensitivity to the share of label triangles that defines a network event (budget: eight false alarms per month). Chance: mean; 95th percentile. Last column: full minus reference with 95\% interval.}
+\label{tab:sens}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{ccL{1.55cm}ccL{2.0cm}}
+\toprule
+Rule & Events & Method & Warned & Chance & Difference \\
+\midrule
+\multirow{3}{*}{$>2\%$} & \multirow{3}{*}{30} & Persistence & 0.70 & 0.63; 0.73 & \multirow{3}{2.0cm}{$+0.03$ ($-0.17$, $0.23$)} \\
+ & & Reference & 0.20 & 0.20; 0.30 & \\
+ & & Full & 0.23 & 0.24; 0.33 & \\
+\midrule
+\multirow{3}{*}{$>5\%$} & \multirow{3}{*}{30} & Persistence & 0.67 & 0.62; 0.73 & \multirow{3}{2.0cm}{$-0.03$ ($-0.20$, $0.10$)} \\
+ & & Reference & 0.27 & 0.23; 0.33 & \\
+ & & Full & 0.23 & 0.22; 0.33 & \\
+\midrule
+\multirow{3}{*}{$>10\%$} & \multirow{3}{*}{23} & Persistence & 0.43 & 0.54; 0.65 & \multirow{3}{2.0cm}{$-0.09$ ($-0.35$, $0.17$)} \\
+ & & Reference & 0.26 & 0.20; 0.30 & \\
+ & & Full & 0.17 & 0.22; 0.35 & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Discussion and Comparison with Published Work}
+\emph{Comparison with existing approaches.} Persistence and linear regression are the reference methods of Hoffman \emph{et al.} \cite{hoffman2023}, who reported correlations of 0.69 and 0.78 for them and 0.81 for a convolutional network on one-day forecasts of ice velocity. For deformation on single triangles the corresponding 24-hour values here are 0.31, 0.30 and 0.35. The ranking is the same, with the learned model slightly ahead at the longest horizon, but the level is much lower. Deformation is a spatial derivative of velocity, so it is noisier and far less predictable than velocity itself. The classical Isolation Forest, recommended as a baseline by recent benchmarks \cite{liu2024}, was not worse than the deep models for warning. That simple methods match or beat deep ones on small data agrees with \cite{zeng2023,liu2024,sehili2024}.
+
+\emph{Wind.} Wind was the dominant predictor of ice velocity in \cite{hoffman2023}, yet the wind-only model had almost no skill here. The two findings are compatible. A single wind series at the network centre describes the mean forcing, which moves all buoys together, whereas deformation responds to gradients of the forcing and to stresses transmitted through the pack from far away \cite{ringeisen2023}. A fair test of wind as a predictor of deformation needs the wind field, not a point value.
+
+\emph{Ice temperature.} The upper-ice temperature in Fig.~\ref{fig:overview}c is a slow seasonal signal. In the test period it ranged from $-17.1$ to $-4.6\,^{\circ}$C, colder at its start than anything in the training months ($-13.9$ to $-1.9\,^{\circ}$C). A model can then use temperature only as a proxy for the season, and the season changed between training and test. Field measurements also indicate that thermal strain appears only under specific cooling conditions \cite{kaidel2025}. The null result therefore concerns six-hourly temperature at the scale of a 40~km network; it does not exclude thermal effects on single floes at shorter range.
+
+\emph{The chance level.} The most useful methodological result is negative. A warning rate of 67\% would normally be reported as a success, and none of the standard anomaly detection metrics would have exposed it \cite{sorbo2024}. Reporting the success rate of time-shifted random alarms next to every result did.
+
+\section{Conclusion}
+\label{sec:conclusion}
+This article built a complete pipeline from open MOSAiC buoy tracks to an event catalogue and used it for a first controlled test of whether ice temperature adds early warning of sea ice deformation beyond wind and past ice motion. The main findings are as follows. (1)~Three-hourly strain rates from \nBuoyKept{} buoys gave \nEvents{} network-scale events with onsets known to about three hours, concentrated in autumn and spring. (2)~Past strain carried nearly all forecast skill; a small cross-modal TCN was the best forecaster at 12 and 24~hours, while persistence and linear regression were as good or better up to 6~hours. (3)~No method, learned or simple, warned of more events 6 to 24~hours ahead than its own alarms shifted randomly in time. (4)~Adding ice temperature changed the fraction of events warned by $-0.03$ (95\% interval $-0.20$ to $0.10$) and did not improve the forecast likelihood. (5)~Masked pre-training gave no gain on this small dataset. (6)~The present strain remained the best detector of an onset.
+
+\emph{Limitations.} The study covers one drift season, with winter training and spring testing, and no cross-validation over the season was run, so the seasonal shift cannot be separated from the test. Only \nTracks{} track files of the network were retrieved and used. The position error was assumed to be 2~m for all buoys, although buoy types clearly differ; \nBuoyDrop{} noisy buoys were excluded by an empirical screen. Events were defined at the scale of the network with a 5\% rule that was chosen with the event counts of all periods in view, although before any model was evaluated, and that was varied only in one small sensitivity check; the events were not confirmed against satellite deformation lines. Wind came from a reanalysis at a single point, and a reanalysis is produced after the events. Alarm thresholds were selected per method at a fixed false-alarm budget on the test period; this is the same for all methods and for the random control, but it is not an operational procedure. Only a TCN encoder was tested. No synthetic precursor was injected, so the smallest effect that this evaluation could detect is not known; with 30 events the interval on the confirmatory difference spans about $\pm0.15$, and smaller gains cannot be excluded.
+
+\emph{Future work.} The next steps are a cross-validation blocked by event over the whole season, wind fields with their gradients as input, a synthetic injection test to state a detection limit, a Transformer encoder variant, events defined per triangle with satellite confirmation, and the second drift of 2020--2021. The evaluation protocol does not depend on sea ice and can be reused for other sparse sensor networks where events are rare, labels are derived by rule and chance levels are high.

@@ -1,0 +1,16 @@
+model,seed,nll,r3,r24
+"Reference, pre-trained",0,1.7221,0.6066,0.3583
+"Reference, pre-trained",1,1.6124,0.6353,0.3881
+"Reference, pre-trained",2,1.6409,0.6037,0.3789
+"Reference, pre-trained",3,1.7909,0.5323,0.2745
+"Reference, pre-trained",4,1.6675,0.6397,0.3523
+"Reference, no pre-training",0,1.6813,0.5894,0.3513
+"Reference, no pre-training",2,1.6829,0.5775,0.3672
+"Full, pre-trained",0,1.6922,0.6428,0.3034
+"Full, pre-trained",1,1.7594,0.572,0.3146
+"Full, pre-trained",2,1.7882,0.5181,0.3281
+"Full, pre-trained",3,1.747,0.5376,0.3392
+"Full, pre-trained",4,1.8294,0.4888,0.2772
+"Full, no pre-training",0,1.6585,0.5667,0.3633
+"Full, no pre-training",1,1.6769,0.5974,0.3752
+"Full, no pre-training",2,1.7128,0.612,0.3415
