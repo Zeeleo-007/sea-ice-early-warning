@@ -9,7 +9,10 @@ Supporting code and results for the research article
 | Path | What it is |
 |---|---|
 | `code/sea_ice_analysis.ipynb` | Every analysis step in run order, with recorded outputs: loading, cleaning, strain rates, event catalogue, features, baselines, evaluation, figures |
+| `code/prepare_data.py` | Notebook sections 1 to 6 as a script: strain rates, event catalogue, model dataset |
 | `code/sidnet.py` | Model and training module (per-stream TCN encoders, cross-attention fusion, masked pre-training, Gaussian forecast head) |
+| `code/evaluate.py` | Notebook sections 9 and 10 as a script: baselines, evaluation, result tables |
+| `code/make_figures.py` | Notebook section 11 as a script: Figures 2 to 5 |
 | `results/event_catalogue.csv` | The 59 network-scale deformation events (onset time, share of label triangles, split) |
 | `results/table_forecast_skill.csv` | Test NLL and correlation by horizon (Table V of the article) |
 | `results/table_event_warning.csv` | Event-wise warning, chance level, AUROC (Table VI) |
@@ -17,6 +20,7 @@ Supporting code and results for the research article
 | `results/table_sensitivity_event_rule.csv` | Sensitivity to the event rule (Table VIII) |
 | `results/summary_numbers.json` | Bootstrap intervals and other numbers quoted in the text |
 | `results/fig_*.png` | Figures 2 to 5 |
+| `local-reproduction/` | Outputs and [run record](local-reproduction/README.md) of a separate local rerun of the main computed tables and figures; not the source of the article's numbers |
 | `paper/` | LaTeX source of the article (IEEEtran) |
 
 ## Data (all open, not redistributed here)
@@ -27,16 +31,46 @@ Supporting code and results for the research article
 3. ERA5 hourly wind speed and direction, sea-level pressure and 2 m temperature at the network centre,
    retrieved through the Open-Meteo archive API (`models=era5`) in 5-day segments along the drift.
 
-The notebook reads two bundles of these downloads (`mosaic_dn_buoys.txt.gz`, `mosaic_simba_era5.txt.gz`),
+The code reads two bundles of these downloads, `data/mosaic_dn_buoys.txt.gz` and `data/mosaic_simba_era5.txt.gz`,
 each a concatenation of the original files separated by `#FILE <name>` lines.
 
 ## How to run
 
-Python 3.10 or later with numpy, pandas, scipy, scikit-learn, matplotlib and PyTorch (CPU is enough).
+The original cloud run, recorded in the notebook, used Python 3.13 on CPU. `requirements.txt` takes its package versions as minimums; it is not a
+lock file, so `python -m pip install -r requirements.txt` may install later versions. The local rerun used a different environment, described in
+[its run record](local-reproduction/README.md#environment).
 
-1. Run notebook sections 1 to 6 to build `dataset.npz`.
-2. Train: `python sidnet.py <cache_dir> WS 0,1,2,3,4 1` (reference), `W` (wind only), `WST` (full); last argument `0` disables pre-training.
-3. Run notebook sections 9 to 11 for evaluation and figures.
+Suggested reproduction commands, from the repository root. They are not an exact or sequential history of either run:
+
+```
+python code/prepare_data.py
+python code/sidnet.py .cache WS 0,1,2,3,4 1
+python code/sidnet.py .cache W 0,1,2,3,4 1
+python code/sidnet.py .cache WST 0,1,2,3,4 1
+python code/sidnet.py .cache WST 0,1,2 0
+python code/sidnet.py .cache WS 0,2 0
+python code/evaluate.py
+python code/make_figures.py
+```
+
+`sidnet.py` takes the cache folder, the variant (`WS` reference, `W` wind only, `WST` full), the seeds, and `1` or `0`
+for with or without pre-training. These 20 configurations correspond to the settings reported in the article; running them creates new runs, not
+the original ones. The reference model without pre-training has two seeds (0 and 2). `evaluate.py` stops and lists any missing file.
+
+Intermediate files go to `.cache/` and new tables and figures to `reproduced/`, so the published files in `results/`
+are not overwritten. Compare them with:
+
+```
+git diff --no-index --ignore-space-at-eol --stat results reproduced
+```
+
+A local rerun covered the main computed tables and figures, not every check related to the article. Its event catalogue and baseline table rows match
+the saved cloud results at the saved precision; its trained-model results differ, and the cause has not been established.
+See [local-reproduction/README.md](local-reproduction/README.md) for the run-by-run record, differences, omissions and unproven items.
+The figures use an approximation of the original plotting style, so the image files will not be identical.
+
+The notebook is the record of the original run and depends on paths and helpers of the machine it ran on.
+Use the scripts to rerun the main computed results; trained-model values may differ on a rerun.
 
 Random seeds: buoy split 20261231, triangle sample 7, model seeds 0 to 4.
 

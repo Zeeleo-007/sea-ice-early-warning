@@ -1,5 +1,7 @@
 .venv/
 data/
+.cache/
+reproduced/
 __pycache__/
 *.npz
 *.pkl
